@@ -11,6 +11,10 @@
 //             Fonctionne de face comme de profil. `posture` : 'plank' (planche) ou 'upright' (buste droit).
 //   stature : hauteur du corps (nez → point le plus bas), en % de la hauteur debout (burpees).
 //   hold    : exercice de maintien, compte les secondes tenues. `check` : 'plank', 'wallSit', 'still'.
+//
+// `weighted` : exercice avec charge (haltère) ; le poids (kg) est saisi avant la série et enregistré.
+// Avec une seule haltère, les mouvements à un bras utilisent `sides: 'each'` : chaque bras a son
+// propre compteur, et la posture est vérifiée bras par bras (l'autre bras au repos ne compte pas).
 
 export const MUSCLES = {
   pecs: 'Pectoraux',
@@ -34,6 +38,7 @@ export const CATEGORIES = {
   lower: 'Bas du corps',
   core: 'Abdos et gainage',
   cardio: 'Cardio',
+  dumbbell: 'Avec haltère',
   custom: 'Mes exercices',
 };
 
@@ -42,6 +47,7 @@ const SIDE_2M = 'Téléphone de profil, à 2–3 m, tout le corps dans le cadre.
 const FACE_2M = 'Téléphone face à toi, à 2–3 m, tout le corps dans le cadre.';
 
 const pushupDetector = { type: 'height', posture: 'plank', extended: 80, flexed: 55, partial: 72 };
+const ONE_ARM = 'Un bras après l\'autre ou en alterné : chaque bras compte (10 par bras = 20).';
 
 const LIST = [
   // ---------- Haut du corps ----------
@@ -202,6 +208,106 @@ const LIST = [
     setupHint: 'Recule pour que tout ton corps soit visible, debout',
     partialHint: 'Descends jusqu\'au sol',
     detector: { type: 'stature', extended: 80, flexed: 40, partial: 60 },
+  },
+
+  // ---------- Avec haltère ----------
+  {
+    id: 'db_curl', name: 'Curl biceps', category: 'dumbbell', icon: 'curl', weighted: true,
+    muscles: { primary: ['biceps'], secondary: ['forearms'] },
+    tip: `Téléphone de profil, à 2 m, côté du bras qui travaille. ${ONE_ARM}`,
+    setupHint: 'Debout, de profil, haltère en main bras tendu',
+    partialHint: 'Monte l\'haltère jusqu\'à l\'épaule',
+    detector: { type: 'angle', joint: ['shoulder', 'elbow', 'wrist'], sides: 'each', extended: 145, flexed: 65, partial: 100, posture: 'standing' },
+  },
+  {
+    id: 'db_hammer', name: 'Curl marteau', category: 'dumbbell', icon: 'curl', weighted: true,
+    muscles: { primary: ['biceps', 'forearms'], secondary: [] },
+    tip: `Téléphone de profil, à 2 m. Pouce vers le haut, comme un marteau. ${ONE_ARM}`,
+    setupHint: 'Debout, de profil, haltère en main bras tendu',
+    partialHint: 'Monte l\'haltère jusqu\'à l\'épaule',
+    detector: { type: 'angle', joint: ['shoulder', 'elbow', 'wrist'], sides: 'each', extended: 145, flexed: 65, partial: 100, posture: 'standing' },
+  },
+  {
+    id: 'db_press', name: 'Développé épaules', category: 'dumbbell', icon: 'press', weighted: true,
+    muscles: { primary: ['shoulders', 'triceps'], secondary: ['traps'] },
+    tip: `${FACE_2M} Haltère à hauteur d'épaule, pousse au-dessus de la tête. ${ONE_ARM}`,
+    setupHint: 'Face au téléphone, haltère à hauteur d\'épaule',
+    partialHint: 'Tends le bras au-dessus de la tête',
+    // Valeur = 180 − angle du coude : haltère à l'épaule ≈ 110, bras tendu en haut ≈ 15.
+    detector: { type: 'angle', joint: ['shoulder', 'elbow', 'wrist'], sides: 'each', invert: true, extended: 90, flexed: 30, partial: 55, posture: 'wristAboveElbow' },
+  },
+  {
+    id: 'db_lateral', name: 'Élévations latérales', category: 'dumbbell', icon: 'lateral', weighted: true,
+    muscles: { primary: ['shoulders'], secondary: ['traps'] },
+    tip: `${FACE_2M} Bras presque tendu, monte jusqu'à l'horizontale. ${ONE_ARM}`,
+    setupHint: 'Face au téléphone, haltère le long du corps',
+    partialHint: 'Monte le bras jusqu\'à l\'horizontale',
+    // Valeur = 180 − angle hanche-épaule-poignet : bras le long du corps ≈ 160, à l'horizontale ≈ 90.
+    detector: { type: 'angle', joint: ['hip', 'shoulder', 'wrist'], sides: 'each', invert: true, extended: 140, flexed: 100, partial: 120, posture: 'standing' },
+  },
+  {
+    id: 'db_row', name: 'Rowing un bras', category: 'dumbbell', icon: 'row', weighted: true,
+    muscles: { primary: ['back', 'biceps'], secondary: ['shoulders', 'traps'] },
+    tip: 'Téléphone de profil, à 2 m. Penché en avant, une main et un genou en appui sur une chaise. Chaque traction compte.',
+    setupHint: 'Penche-toi en avant, de profil, bras tendu vers le sol',
+    partialHint: 'Tire le coude plus haut',
+    detector: { type: 'angle', joint: ['shoulder', 'elbow', 'wrist'], sides: 'each', extended: 145, flexed: 90, partial: 115, posture: 'bentOver' },
+  },
+  {
+    id: 'db_triceps', name: 'Extension triceps', category: 'dumbbell', icon: 'overhead', weighted: true,
+    muscles: { primary: ['triceps'], secondary: ['shoulders'] },
+    tip: 'Téléphone de profil, à 2 m. Haltère tenue à deux mains au-dessus de la tête, coudes vers le haut.',
+    setupHint: 'De profil, haltère à deux mains au-dessus de la tête',
+    partialHint: 'Descends l\'haltère plus bas derrière la tête',
+    detector: { type: 'angle', joint: ['shoulder', 'elbow', 'wrist'], sides: 'best', extended: 150, flexed: 80, partial: 110, posture: 'elbowsUp' },
+  },
+  {
+    id: 'db_floor_press', name: 'Développé couché au sol', category: 'dumbbell', icon: 'floorpress', weighted: true,
+    muscles: { primary: ['pecs', 'triceps'], secondary: ['shoulders'] },
+    tip: `Téléphone de profil, au sol, à 2 m. Allongé sur le dos, genoux pliés, coude au sol en bas. ${ONE_ARM}`,
+    setupHint: 'Allonge-toi sur le dos, de profil, haltère au-dessus de la poitrine',
+    partialHint: 'Tends complètement le bras',
+    detector: { type: 'angle', joint: ['shoulder', 'elbow', 'wrist'], sides: 'each', invert: true, extended: 90, flexed: 28, partial: 50, posture: 'lying' },
+  },
+  {
+    id: 'db_goblet', name: 'Goblet squat', category: 'dumbbell', icon: 'squat', weighted: true,
+    muscles: { primary: ['quads', 'glutes'], secondary: ['abs', 'hamstrings'] },
+    tip: `${SIDE_2M} Haltère tenue verticalement contre la poitrine.`,
+    setupHint: 'Recule pour que tout ton corps soit visible, haltère contre la poitrine',
+    partialHint: 'Descends plus bas',
+    detector: { type: 'angle', joint: ['hip', 'knee', 'ankle'], sides: 'best', extended: 160, flexed: 100, partial: 135 },
+  },
+  {
+    id: 'db_lunge', name: 'Fentes avec haltère', category: 'dumbbell', icon: 'lunge', weighted: true,
+    muscles: { primary: ['quads', 'glutes'], secondary: ['hamstrings', 'calves'] },
+    tip: `${SIDE_2M} Haltère contre la poitrine ou dans une main. Chaque fente compte.`,
+    setupHint: 'Recule pour que tout ton corps soit visible',
+    partialHint: 'Descends le genou plus bas',
+    detector: { type: 'angle', joint: ['hip', 'knee', 'ankle'], sides: 'min', extended: 160, flexed: 110, partial: 135 },
+  },
+  {
+    id: 'db_rdl', name: 'Soulevé de terre jambes tendues', category: 'dumbbell', icon: 'hinge', weighted: true,
+    muscles: { primary: ['hamstrings', 'glutes'], secondary: ['lowerback', 'forearms'] },
+    tip: `${SIDE_2M} Genoux légèrement fléchis, pousse les fesses en arrière, dos plat.`,
+    setupHint: 'Debout, de profil, haltère devant les cuisses',
+    partialHint: 'Descends l\'haltère plus bas, fesses en arrière',
+    detector: { type: 'angle', joint: ['shoulder', 'hip', 'knee'], sides: 'best', extended: 160, flexed: 115, partial: 140 },
+  },
+  {
+    id: 'db_swing', name: 'Swing', category: 'dumbbell', icon: 'hinge', weighted: true,
+    muscles: { primary: ['glutes', 'hamstrings'], secondary: ['lowerback', 'shoulders', 'abs'] },
+    tip: `${SIDE_2M} Haltère à deux mains, l'élan vient des hanches, pas des bras.`,
+    setupHint: 'Debout, de profil, haltère à deux mains',
+    partialHint: 'Plie davantage les hanches',
+    detector: { type: 'angle', joint: ['shoulder', 'hip', 'knee'], sides: 'best', extended: 155, flexed: 110, partial: 135, minRepMs: 500 },
+  },
+  {
+    id: 'db_bridge', name: 'Pont fessier lesté', category: 'dumbbell', icon: 'bridge', weighted: true,
+    muscles: { primary: ['glutes', 'hamstrings'], secondary: ['lowerback', 'abs'] },
+    tip: 'Téléphone de profil, au sol, à 2 m. Allongé sur le dos, genoux pliés, haltère posée sur les hanches.',
+    setupHint: 'Allonge-toi sur le dos, genoux pliés, de profil',
+    partialHint: 'Monte les hanches plus haut',
+    detector: { type: 'angle', joint: ['shoulder', 'hip', 'knee'], sides: 'best', invert: true, extended: 45, flexed: 22, partial: 32, posture: 'lying' },
   },
 ];
 

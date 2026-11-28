@@ -450,7 +450,7 @@ function renderHistory(all, exercises) {
     tr.append(
       el('td', null, new Date(h.date).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
       el('td', null, exercises[h.exercise]?.name ?? 'Exercice supprimé'),
-      el('td', 'num', isHold(h) ? fmtTime(h.reps) : `${h.reps} rép.`),
+      el('td', 'num', isHold(h) ? fmtTime(h.reps) : `${h.reps} rép.${h.weight ? ` × ${String(h.weight).replace('.', ',')} kg` : ''}`),
       el('td', 'num', h.seconds ? fmtTime(h.seconds) : '—'),
       el('td', null, h.source === 'manual' ? 'saisie' : h.program ? `programme « ${h.program} »` : 'caméra'),
       delTd,

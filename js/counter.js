@@ -66,6 +66,12 @@ const POSTURES = {
   torsoHorizontal: (lm, side, aspect) => torsoTilt(lm, side, aspect) < 45,
   lying: (lm, side, aspect) => torsoTilt(lm, side, aspect) < 50,
   wristsAboveShoulders: (lm, side) => lm[side.wrist].y < lm[side.shoulder].y,
+  // Haltère : debout (buste vertical), penché en avant (rowing), poignet au-dessus du coude
+  // (développé), coudes au-dessus des épaules (extension triceps).
+  standing: (lm, side, aspect) => torsoTilt(lm, side, aspect) > 55,
+  bentOver: (lm, side, aspect) => torsoTilt(lm, side, aspect) < 65 && lm[side.wrist].y > lm[side.shoulder].y,
+  wristAboveElbow: (lm, side) => lm[side.wrist].y < lm[side.elbow].y + 0.02,
+  elbowsUp: (lm, side) => lm[side.elbow].y < lm[side.shoulder].y,
 };
 
 const TOP_CHECKS = {
@@ -242,7 +248,8 @@ export class RepCounter {
     const m = this.measure(lm, t, aspect);
     if (!m) return out(false, null, lostHint());
     if (m.values === null) return out(false, null, this.ex.setupHint);
-    this.diag.raw = Math.min(...Object.values(m.values));
+    const active = Object.entries(m.values).filter(([k]) => !m.off?.includes(k)).map(([, v]) => v);
+    this.diag.raw = Math.min(...(active.length ? active : Object.values(m.values)));
     this.diag.posture = m.posture;
 
     if (!m.posture) {
@@ -254,10 +261,11 @@ export class RepCounter {
     let event = null;
     const topCheck = this.det.topCheck ? () => TOP_CHECKS[this.det.topCheck](lm) : null;
     for (const [key, value] of Object.entries(m.values)) {
+      if (m.off?.includes(key)) { this.machine(key).disarm(); continue; }
       const mc = this.machine(key);
       const e = mc.feed(value, t, topCheck);
-      if (e === 'rep') { this.reps += 1; event = 'rep'; this.diag.rep = { ...mc.last, partial: false }; }
-      else if (e === 'partial') { this.partials += 1; event ??= 'partial'; this.diag.rep ??= { ...mc.last, partial: true }; }
+      if (e === 'rep') { this.reps += 1; event = 'rep'; this.diag.rep = { ...mc.last, partial: false, side: key }; }
+      else if (e === 'partial') { this.partials += 1; event ??= 'partial'; this.diag.rep ??= { ...mc.last, partial: true, side: key }; }
     }
     const hint = event === 'partial' ? this.ex.partialHint
       : this.phase === 'waiting' ? this.ex.setupHint : null;
@@ -288,17 +296,22 @@ export class RepCounter {
       const angle = angleAt(a, b, c, aspect);
       return d.invert ? 180 - angle : angle;
     };
+    const check = POSTURES[d.posture ?? 'none'];
     let values;
     if (d.sides === 'each') {
       values = Object.fromEntries(visible.map((s) => [s.name, value(s)]));
       this.diag.side = visible.map((s) => s.name).join('+');
+      // Posture vérifiée bras par bras : le bras au repos (hors position) n'arme rien.
+      const off = visible.filter((s) => !check(lm, s.side, aspect)).map((s) => s.name);
+      if (Object.values(values).some(Number.isNaN)) return null;
+      return { values, posture: off.length < visible.length, off };
     } else if (d.sides === 'min') {
       values = { main: Math.min(...visible.map(value)) };
     } else {
       values = { main: value(visible[0]) };
     }
     if (Object.values(values).some(Number.isNaN)) return null;
-    const posture = (POSTURES[d.posture ?? 'none'])(lm, visible[0].side, aspect);
+    const posture = check(lm, visible[0].side, aspect);
     return { values, posture };
   }
 

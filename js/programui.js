@@ -1,7 +1,7 @@
 // Programmes de séance : cartes sur l'onglet Séance et éditeur (créer, modifier, ajuster avant de lancer).
 
 import { CATEGORIES } from './exercises.js';
-import { normalizeProgram, summarize, REST_DEFAULT, LIMITS } from './program.js';
+import { normalizeProgram, summarize, REST_DEFAULT, LIMITS, parseWeight } from './program.js';
 import { LIBRARY } from './library.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -12,7 +12,7 @@ let ctx = null;   // { store, exercises(), openSheet, closeSheets, showError, on
 let draft = null; // programme en cours d'édition (copie)
 
 const isHold = (id) => ctx.exercises()[id]?.kind === 'hold';
-const fmtTarget = (s) => (isHold(s.exercise) ? fmtTime(s.target) : s.timed ? `${s.target} s` : `×${s.target}`);
+const fmtTarget = (s) => (isHold(s.exercise) ? fmtTime(s.target) : s.timed ? `${s.target} s` : `×${s.target}`) + (s.weight ? ` ${String(s.weight).replace('.', ',')} kg` : '');
 /** « 3 exercices · ~12 min », « Max de tours · 20 min », « 10 tours · ~30 min ». */
 const cardLine = (prog, sum) => (sum.amrap ? `Max de tours · ${sum.minutes} min`
   : `${sum.rounds > 1 ? `${sum.rounds} tours` : `${sum.count} exercice${sum.count > 1 ? 's' : ''}`} · ~${sum.minutes} min`);
@@ -119,6 +119,7 @@ function renderEditor() {
       const wasHold = isHold(step.exercise);
       step.exercise = select.value;
       if (isHold(step.exercise)) delete step.timed;
+      if (!ctx.exercises()[step.exercise]?.weighted) delete step.weight;
       if (wasHold !== isHold(step.exercise)) step.target = defaultTarget(step.exercise);
       renderEditor();
     });
@@ -168,6 +169,23 @@ function renderEditor() {
       stepper.append(unit);
     }
 
+    // Exercice à l'haltère : charge en kg (vide = sans charge).
+    let kg = null;
+    if (ctx.exercises()[step.exercise]?.weighted) {
+      kg = el('label', 'target-input kg-input');
+      const w = el('input');
+      w.type = 'text';
+      w.inputMode = 'decimal';
+      w.placeholder = '0';
+      w.autocomplete = 'off';
+      w.value = step.weight ? String(step.weight).replace('.', ',') : '';
+      w.setAttribute('aria-label', `Charge en kg, exercice ${i + 1}`);
+      w.addEventListener('focus', () => w.select());
+      w.addEventListener('input', () => { const n = parseWeight(w.value); if (n) step.weight = n; else delete step.weight; });
+      w.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); w.blur(); } });
+      kg.append(w, el('small', null, 'kg'));
+    }
+
     const tools = el('div', 'step-tools');
     const mk = (label, aria, fn, disabled) => {
       const b = el('button', null, label);
@@ -182,7 +200,7 @@ function renderEditor() {
     mk('✕', 'Retirer', () => { draft.steps.splice(i, 1); renderEditor(); }, draft.steps.length === 1);
 
     const line2 = el('div', 'step-line');
-    line2.append(stepper, tools);
+    line2.append(...[stepper, kg, tools].filter(Boolean));
     const main = el('div', 'step-main');
     main.append(select, line2);
     li.append(num, main);

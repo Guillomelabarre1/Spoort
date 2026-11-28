@@ -15,12 +15,81 @@ function lathe(points, depth = 1, segments = 40) {
   return geo;
 }
 
-/** Construit le mannequin (THREE.Group) ; origine au sol, entre les pieds. */
-function buildBody(dims, material) {
+/**
+ * Visage (photo recadrée, voir js/face.js) → texture au contour fondu + teintes de peau et de
+ * cheveux échantillonnées sur la photo.
+ */
+async function faceAssets(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, S, S);
+  const sample = (zones) => {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (const [x0, y0, x1, y1] of zones) {
+      const d = ctx.getImageData(x0 * S, y0 * S, (x1 - x0) * S, (y1 - y0) * S).data;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    }
+    return new THREE.Color(r / n / 255, g / n / 255, b / n / 255).convertSRGBToLinear();
+  };
+  // Joues (sous les yeux, de part et d'autre du nez) et haut du crâne.
+  const skin = sample([[0.3, 0.5, 0.4, 0.6], [0.6, 0.5, 0.7, 0.6]]);
+  const hair = sample([[0.4, 0.07, 0.6, 0.13]]);
+  const diff = Math.abs(hair.r - skin.r) + Math.abs(hair.g - skin.g) + Math.abs(hair.b - skin.b);
+
+  // Contour ovale fondu : le visage se mêle à la peau de la tête.
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.save();
+  ctx.translate(S / 2, S * 0.46);
+  ctx.scale(1, 0.4 / 0.36);
+  const rx = S * 0.36;
+  const grad = ctx.createRadialGradient(0, 0, rx * 0.72, 0, 0, rx);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(-S, -S, 2 * S, 2 * S);
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return {
+    texture,
+    skin: new THREE.MeshStandardMaterial({ color: skin, roughness: 0.6, metalness: 0 }),
+    hair: diff > 0.08 ? new THREE.MeshStandardMaterial({ color: hair, roughness: 0.85, metalness: 0 }) : null,
+    decal: new THREE.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0 }),
+  };
+}
+
+/** Tête : visage plaqué sur l'avant (peau à la teinte de la photo), cheveux sur le dessus et l'arrière. */
+function addFace(head, neck, r, face) {
+  head.material = neck.material = face.skin;
+  // La tête est aplatie (0.82 × 1.08) : on garde au visage ses proportions à l'équateur.
+  const phiLen = 2.8; // ~160° : d'une oreille à l'autre
+  const thetaLen = phiLen * 0.82 / 1.08;
+  const thetaMid = Math.PI * 0.54; // les yeux un peu au-dessus du milieu de la tête
+  const decal = new THREE.Mesh(
+    new THREE.SphereGeometry(r * 1.04, 48, 32, Math.PI / 2 - phiLen / 2, phiLen, thetaMid - thetaLen / 2, thetaLen),
+    face.decal,
+  );
+  decal.renderOrder = 2;
+  head.add(decal);
+  if (face.hair) {
+    const top = new THREE.Mesh(new THREE.SphereGeometry(r * 1.03, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.36), face.hair);
+    const back = new THREE.Mesh(new THREE.SphereGeometry(r * 1.03, 32, 12, Math.PI / 2 + 1.0, Math.PI * 2 - 2.0, Math.PI * 0.36, Math.PI * 0.26), face.hair);
+    head.add(top, back);
+  }
+}
+
+/** Construit le mannequin (THREE.Group) ; origine au sol, entre les pieds. `face` : visage du profil (actuel seulement). */
+function buildBody(dims, material, face = null) {
   const g = new THREE.Group();
   const { y, torso, arm, leg, height: H } = dims;
   const add = (geo, x = 0, yy = 0, z = 0) => { const m = new THREE.Mesh(geo, material); m.position.set(x, yy, z); g.add(m); return m; };
-
   // Tronc : de l'entrejambe au cou.
   add(lathe([
     [torso.hips * 0.55, y.crotch - 0.01],
@@ -35,9 +104,10 @@ function buildBody(dims, material) {
   ], dims.depth));
 
   // Cou et tête.
-  add(lathe([[dims.neck, y.neck - 0.02 * H], [dims.neck * 0.95, y.head - dims.head * 0.7]]));
+  const neck = add(lathe([[dims.neck, y.neck - 0.02 * H], [dims.neck * 0.95, y.head - dims.head * 0.7]]));
   const head = add(new THREE.SphereGeometry(dims.head, 32, 24), 0, y.head, 0.004 * H);
   head.scale.set(0.82, 1.08, 0.95);
+  if (face) addFace(head, neck, dims.head, face);
 
   // Jambes (écartées de la moitié de la largeur des hanches).
   const legX = torso.hips * 0.5;
@@ -111,6 +181,23 @@ export async function createBodyView(container) {
   let tables = [];  // un plateau tournant par mannequin
   let height = 1.75;
   let angle = 0.5, spinning = true, dragging = null, frame = 0;
+  let face = { url: null, assets: null, loading: null };
+  let lastArgs = null;
+
+  /** Visage du profil : chargé une fois, puis le mannequin est reconstruit avec. */
+  function faceFor(profile) {
+    const url = profile?.face ?? null;
+    if (url !== face.url) {
+      face.assets?.texture.dispose();
+      face = { url, assets: null, loading: null };
+      if (url) {
+        face.loading = faceAssets(url)
+          .then((a) => { if (face.url === url) { face.assets = a; if (lastArgs) view.update(...lastArgs); } })
+          .catch((err) => console.warn('Visage illisible', err));
+      }
+    }
+    return face.assets;
+  }
 
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -146,8 +233,10 @@ export async function createBodyView(container) {
   const ro = new ResizeObserver(() => { resize(); kick(); });
   ro.observe(container);
 
-  return {
+  const view = {
     update(current, previous, profile) {
+      lastArgs = [current, previous, profile];
+      const myFace = faceFor(profile);
       for (const t of tables) {
         stage.remove(t);
         t.traverse((o) => { if (o.geometry !== floorGeo) o.geometry?.dispose(); });
@@ -155,21 +244,21 @@ export async function createBodyView(container) {
       tables = [];
       const now = bodyDims(current, profile);
       height = now.height;
-      const table = (dims, material, x) => {
+      const table = (dims, material, x, withFace = false) => {
         const t = new THREE.Group();
         t.position.x = x;
         const floor = new THREE.Mesh(floorGeo, floorMat);
         floor.rotation.x = -Math.PI / 2;
-        t.add(floor, buildBody(dims, material));
+        t.add(floor, buildBody(dims, material, withFace ? myFace : null));
         stage.add(t);
         tables.push(t);
       };
       if (previous) {
         const gap = 0.5 * (height / 1.75);
         table(bodyDims(previous, profile), ghost, -gap);
-        table(now, skin, gap);
+        table(now, skin, gap, true);
       } else {
-        table(now, skin, 0);
+        table(now, skin, 0, true);
       }
       resize();
       kick();
@@ -177,4 +266,5 @@ export async function createBodyView(container) {
     setSpin(on) { spinning = on; kick(); },
     dispose() { cancelAnimationFrame(frame); ro.disconnect(); renderer.dispose(); el.remove(); },
   };
+  return view;
 }

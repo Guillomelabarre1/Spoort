@@ -67,3 +67,49 @@ test('bilan sur une vraie séance (pompes sur poignées, de face) : 5 bonnes ré
   assert.equal(r.detail, '5 bonnes répétitions sur 5');
   assert.notEqual(r.verdict, 'work');
 });
+
+test('bilan haltère : curl avec élan du buste → conseil de baisser la charge', () => {
+  const c = new FormCoach(CATALOG.db_curl);
+  c.startSet({ weight: 10 });
+  feed(c, Array.from({ length: 6 }, () => rep(55, 165, 2400, { sway: 20, side: 'left' })));
+  const r = c.report();
+  assert.match(r.items.map((i) => i.text).join(' '), /élan/);
+  const load = r.items.find((i) => i.kind === 'load');
+  assert.equal(load.dir, 'down');
+  assert.match(load.text, /~9 kg \(au lieu de 10 kg\)/);
+});
+
+const set = (msList, extra = {}) => msList.map((ms) => rep(80, 172, ms, extra));
+const loadOf = (ex, reps, ctx) => {
+  const c = new FormCoach(CATALOG[ex]);
+  c.startSet(ctx);
+  feed(c, reps);
+  return c.report().items.find((i) => i.kind === 'load');
+};
+
+test('charge : longue série sans ralentissement → augmenter', () => {
+  const l = loadOf('db_goblet', set(Array(16).fill(2600)), { weight: 12 });
+  assert.equal(l.dir, 'up');
+  assert.match(l.text, /~14,5 kg/);
+});
+
+test('charge : ralentissement net mais technique propre → bon poids', () => {
+  const ms = Array.from({ length: 12 }, (_, i) => 2200 + i * 120); // dernières ~50 % plus lentes
+  const l = loadOf('db_goblet', set(ms), { weight: 12 });
+  assert.equal(l.dir, 'keep');
+  assert.match(l.text, /Bon poids/);
+});
+
+test('charge : calé tôt, répétitions qui s\'effondrent → baisser', () => {
+  const l = loadOf('db_goblet', set([2000, 2100, 3200, 4200, 4600]), { weight: 16, target: 12 });
+  assert.equal(l.dir, 'down');
+});
+
+test('charge : une haltère, chaque bras jugé séparément', () => {
+  const arm = (side, ms) => ms.map((m) => rep(55, 165, m, { side }));
+  // 12 par bras, aucun ralentissement → augmenter de 1 kg (petit muscle).
+  const l = loadOf('db_curl', [...arm('left', Array(12).fill(2400)), ...arm('right', Array(12).fill(2400))], { weight: 8, target: 24 });
+  assert.equal(l.dir, 'up');
+  assert.match(l.text, /12 répétitions par bras/);
+  assert.match(l.text, /~9 kg/);
+});

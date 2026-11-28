@@ -5,7 +5,7 @@ import { lastDays, totals, currentStreak, bestSession, pace, heatLevel, startOfD
 import { muscleMapSVG } from './musclemap.js';
 import { Store } from './store.js';
 import { renderBodyTab, openProfile, bindBody } from './bodyui.js';
-import { ProgramRun } from './program.js';
+import { ProgramRun, parseWeight, fmtKg } from './program.js';
 import { FormCoach } from './form.js';
 import { renderPrograms, bindPrograms } from './programui.js';
 import { bindProfiles, renderLogin, avatar } from './profileui.js';
@@ -36,7 +36,7 @@ const testVideo = params.get('video'); // ?video=chemin.mp4 : remplace la camér
 }
 
 // ---------- Données locales ----------
-const defaults = { exercise: 'pushup', mode: 'free', target: 20, duration: 60, facing: 'user', model: 'lite', audio: 'voice', every: 1, debug: false };
+const defaults = { exercise: 'pushup', mode: 'free', target: 20, duration: 60, facing: 'user', model: 'lite', audio: 'voice', every: 1, debug: false, weights: {} };
 const settings = { ...defaults, ...readJSON(SETTINGS_KEY, {}) };
 // Ancien réglage « Annonces vocales » (oui/non) → retour audio.
 if ('voice' in settings) { if (settings.voice === false && !readJSON(SETTINGS_KEY, {}).audio) settings.audio = 'off'; delete settings.voice; }
@@ -57,8 +57,11 @@ function fmtTime(s) {
 const fmtDay = (d, opts) => new Date(d).toLocaleDateString('fr-FR', opts);
 const exName = (id) => exercises[id]?.name ?? 'Exercice supprimé';
 const isHoldEx = (id) => exercises[id]?.kind === 'hold';
-/** Valeur d'une séance : « 25 » répétitions, ou « 1:05 » pour un maintien. */
-const fmtValue = (h) => (isHold(h) ? fmtTime(h.reps) : String(h.reps));
+/** Valeur d'une séance : « 25 » répétitions, « 12 × 10 kg » avec charge, ou « 1:05 » pour un maintien. */
+const fmtValue = (h) => (isHold(h) ? fmtTime(h.reps) : h.weight ? `${h.reps} × ${fmtKg(h.weight)}` : String(h.reps));
+/** Meilleure séance : plus de répétitions, ou, avec charge, plus de volume (répétitions × kg). */
+const score = (h) => h.reps * (h.weight || 1);
+const bestOf = (list) => list.reduce((a, b) => (score(b) > score(a) ? b : a));
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function icon(name) {
@@ -130,7 +133,7 @@ function renderExercisePicker(history) {
     const grid = el('div', 'ex-grid');
     for (const ex of list) {
       const done = history.filter((h) => h.exercise === ex.id);
-      const best = done.length ? done.reduce((a, b) => (b.reps > a.reps ? b : a)) : null;
+      const best = done.length ? bestOf(done) : null;
       const label = el('label', 'exercise');
       const input = el('input');
       Object.assign(input, { type: 'radio', name: 'exercise', value: ex.id, checked: ex.id === settings.exercise });
@@ -166,6 +169,11 @@ function bindSettings() {
     $('#target-row').hidden = settings.mode !== 'reps';
     $('#duration-row').hidden = settings.mode !== 'time';
     $('#every-row').hidden = settings.audio === 'off';
+    $('#weight-row').hidden = !ex.weighted;
+    if (ex.weighted && document.activeElement !== $('#weight')) {
+      const kg = settings.weights[ex.id];
+      $('#weight').value = kg ? String(kg).replace('.', ',') : '';
+    }
   };
   refresh();
   bindSettings.refresh = refresh;
@@ -182,6 +190,15 @@ function bindSettings() {
     saveSettings();
     refresh();
   });
+
+  // Charge de l'haltère, mémorisée par exercice.
+  $('#weight').addEventListener('input', () => {
+    settings.weights = { ...settings.weights, [settings.exercise]: parseWeight($('#weight').value) };
+    saveSettings();
+  });
+  $('#weight').addEventListener('focus', () => $('#weight').select());
+  $('#weight').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#weight').blur(); } });
+  $('#weight').addEventListener('blur', refresh);
 
   for (const btn of document.querySelectorAll('[data-step]')) {
     btn.addEventListener('click', () => {
@@ -343,7 +360,7 @@ function renderRecords(history) {
   for (const id of [...new Set(history.map((h) => h.exercise))]) {
     if (!exercises[id]) continue;
     const list = history.filter((h) => h.exercise === id);
-    const b = list.reduce((a, c) => (c.reps > a.reps ? c : a));
+    const b = bestOf(list);
     const hold = isHold(b);
     const total = list.reduce((s, h) => s + h.reps, 0);
     const bestPace = hold ? 0 : Math.max(0, ...list.map((h) => pace(h.reps, h.seconds) ?? 0));
@@ -425,6 +442,10 @@ function refreshManual() {
   const hold = isHoldEx($('#manual-exercise').value);
   $('#manual-value').textContent = hold ? fmtTime(manual.value) : manual.value;
   $('#manual-unit').textContent = hold ? 'tenu' : 'répétitions';
+  const id = $('#manual-exercise').value;
+  $('#manual-weight-row').hidden = !exercises[id]?.weighted;
+  const kg = settings.weights[id];
+  $('#manual-weight').value = kg ? String(kg).replace('.', ',') : '';
 }
 function openManual() {
   groupedOptions($('#manual-exercise'), settings.exercise);
@@ -441,10 +462,12 @@ function saveManual(e) {
   const date = new Date(y, m - 1, d, 12);
   const today = new Date();
   if (dayKey(date) === dayKey(today)) date.setTime(today.getTime());
-  store.addSession({ date: date.toISOString(), exercise: id, kind: exercises[id].kind, reps: manual.value, partials: 0, seconds: isHoldEx(id) ? manual.value : 0, source: 'manual' });
+  const weight = exercises[id].weighted ? parseWeight($('#manual-weight').value) : 0;
+  if (weight) { settings.weights = { ...settings.weights, [id]: weight }; saveSettings(); }
+  store.addSession({ date: date.toISOString(), exercise: id, kind: exercises[id].kind, reps: manual.value, partials: 0, seconds: isHoldEx(id) ? manual.value : 0, source: 'manual', ...(weight ? { weight } : {}) });
   closeSheets();
   renderAll();
-  showError(`${exName(id)} : ${isHoldEx(id) ? fmtTime(manual.value) : `${manual.value} rép.`} enregistré ✔︎`);
+  showError(`${exName(id)} : ${isHoldEx(id) ? fmtTime(manual.value) : `${manual.value} rép.${weight ? ` × ${fmtKg(weight)}` : ''}`} enregistré ✔︎`);
 }
 
 const customMuscles = {}; // muscle → 'primary' | 'secondary'
@@ -645,10 +668,10 @@ function setPoseState(ok) {
 const targetOf = () => (session.run ? (session.run.step?.timed ? null : session.run.step?.target ?? null) : settings.mode === 'reps' ? settings.target : null);
 const timed = () => !session.run && settings.mode === 'time';
 const stepTimed = () => !!session.run?.step?.timed;
-const fmtStep = (s) => (isHoldEx(s.exercise) ? fmtTime(s.target) : s.timed ? `${fmtTime(s.target)} max` : `× ${s.target}`);
+const fmtStep = (s) => (isHoldEx(s.exercise) ? fmtTime(s.target) : s.timed ? `${fmtTime(s.target)} max` : `× ${s.target}`) + (s.weight ? ` · ${fmtKg(s.weight)}` : '');
 const spokenStep = (s) => (s.timed
   ? `${exName(s.exercise)}, le plus possible en ${s.target} secondes`
-  : `${exName(s.exercise)}, ${s.target} ${isHoldEx(s.exercise) ? 'secondes' : 'répétitions'}`);
+  : `${exName(s.exercise)}, ${s.target} ${isHoldEx(s.exercise) ? 'secondes' : 'répétitions'}`) + (s.weight ? `, ${String(s.weight).replace('.', ',')} kilos` : '');
 /** « Tour 2/10 · 1/4 », « Tour 3 · 2/3 » (AMRAP) ou « Étape 2/5 ». */
 const stepLabel = (run) => (run.amrap ? `Tour ${run.round + 1} · ${run.slot + 1}/${run.size}`
   : run.rounds > 1 ? `Tour ${run.round + 1}/${run.rounds} · ${run.slot + 1}/${run.size}`
@@ -674,7 +697,7 @@ function formBlock(ex, report, compact = false) {
   box.append(head);
   if (report.items.length) {
     const ul = el('ul');
-    for (const it of report.items) ul.append(el('li', it.kind, it.text));
+    for (const it of report.items) ul.append(el('li', it.dir ? `${it.kind} ${it.dir}` : it.kind, it.text));
     box.append(ul);
   }
   return box;
@@ -693,7 +716,10 @@ function renderForm(entries) {
 /** Affiche l'exercice en cours (nom, compteur, objectif, étape du programme). */
 function showStep() {
   const { ex, hold, run } = session;
-  $('#hud-exercise').textContent = ex.name;
+  const kg = run ? run.step?.weight : ex.weighted ? settings.weights[ex.id] : 0;
+  session.weight = kg || 0;
+  session.coach.startSet({ weight: session.weight, target: targetOf() });
+  $('#hud-exercise').textContent = kg ? `${ex.name} · ${fmtKg(kg)}` : ex.name;
   $('#count').textContent = hold ? '0:00' : '0';
   $('#count').className = hold ? 'time' : '';
   const target = targetOf();
@@ -930,7 +956,7 @@ function recordStep(now, timeUp = false) {
   const seconds = session.state === 'active' && session.stepStartedAt ? (now - session.stepStartedAt) / 1000 : 0;
   run.complete({ done: counter.reps, partials: counter.partials, seconds, timeUp });
   if (counter.reps > 0) {
-    store.addSession({ date: new Date().toISOString(), exercise: ex.id, kind: ex.kind, reps: counter.reps, partials: counter.partials, seconds: Math.round(seconds), source: 'camera', program: run.program.name });
+    store.addSession({ date: new Date().toISOString(), exercise: ex.id, kind: ex.kind, reps: counter.reps, partials: counter.partials, seconds: Math.round(seconds), source: 'camera', program: run.program.name, ...(session.weight ? { weight: session.weight } : {}) });
   }
 }
 
@@ -952,8 +978,10 @@ function stepDone(now, timeUp = false) {
     $('#rest-next').textContent = `Prochain : ${exName(run.step.exercise)} ${fmtStep(run.step)}`;
     // Retour écrit sur l'exercice qui vient de se terminer.
     const f = session.coaches.get(doneEx.id)?.report();
-    const tip = f?.items.find((i) => i.kind === 'tip');
-    $('#rest-form').textContent = !f || f.verdict === 'none' ? '' : tip ? `${doneEx.name} : ${tip.text}` : `${doneEx.name} : ${f.title}`;
+    // Avant la série suivante : d'abord un changement de charge, puis un conseil de technique.
+    const load = f?.items.find((i) => i.kind === 'load' && i.dir !== 'keep');
+    const tip = load ?? f?.items.find((i) => i.kind === 'tip');
+    $('#rest-form').textContent = !f || (f.verdict === 'none' && !load) ? '' : tip ? `${doneEx.name} : ${tip.text}` : `${doneEx.name} : ${f.title}`;
     $('#rest-form').className = `rest-form ${f?.verdict ?? ''}`;
     $('#rest').hidden = false;
     $('#workout').classList.add('resting');
@@ -1053,16 +1081,18 @@ function finishWorkout(title = 'Bravo !') {
   $('#countdown').hidden = true;
   $('#sum-steps').hidden = true;
 
-  const previous = store.history.filter((h) => h.exercise === ex.id);
+  // Avec charge, on compare aux séances faites au même poids.
+  const weight = session.weight;
+  const previous = store.history.filter((h) => h.exercise === ex.id && (h.weight || 0) === weight);
   const prevBest = previous.length ? previous.reduce((a, b) => (b.reps > a.reps ? b : a)) : null;
   if (wasActive && reps > 0) {
-    store.addSession({ date: new Date().toISOString(), exercise: ex.id, kind: ex.kind, reps, partials, seconds: Math.round(seconds), source: 'camera' });
+    store.addSession({ date: new Date().toISOString(), exercise: ex.id, kind: ex.kind, reps, partials, seconds: Math.round(seconds), source: 'camera', ...(weight ? { weight } : {}) });
   }
 
   const v = (n) => (hold ? fmtTime(n) : String(n));
   const isRecord = reps > 0 && previous.length > 0 && reps > prevBest.reps;
   const last = previous.at(-1);
-  $('#summary-exercise').textContent = ex.name;
+  $('#summary-exercise').textContent = weight ? `${ex.name} · ${fmtKg(weight)}` : ex.name;
   $('#summary-title').textContent = reps === 0 ? 'Séance terminée' : isRecord ? 'Record battu !' : title;
   $('#sum-record').hidden = !isRecord;
   $('#sum-reps').textContent = v(reps);
@@ -1075,8 +1105,8 @@ function finishWorkout(title = 'Bravo !') {
   const diff = last ? reps - last.reps : 0;
   $('#sum-compare').textContent = reps === 0
     ? (hold ? 'Position non détectée. Vérifie le placement du téléphone.' : 'Aucune répétition détectée. Vérifie le placement du téléphone.')
-    : !last ? 'Première séance enregistrée 🎉'
-    : `${diff >= 0 ? '+' : '−'}${v(Math.abs(diff))} par rapport à la dernière fois (${v(last.reps)}) · record ${v(Math.max(prevBest.reps, reps))}`;
+    : !last ? (weight ? `Première séance à ${fmtKg(weight)} 🎉` : 'Première séance enregistrée 🎉')
+    : `${diff >= 0 ? '+' : '−'}${v(Math.abs(diff))} par rapport à la dernière fois${weight ? ` à ${fmtKg(weight)}` : ''} (${v(last.reps)}) · record ${v(Math.max(prevBest.reps, reps))}`;
   session = null;
   renderAll();
   showScreen('summary');

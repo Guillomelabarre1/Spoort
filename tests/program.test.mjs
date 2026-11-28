@@ -74,3 +74,15 @@ test('séances toutes prêtes : exercices connus, rien de perdu au nettoyage', a
     if (lib.source) assert.match(lib.source.url, /^https:\/\//);
   }
 });
+
+test('charge : saisie « 7,5 » acceptée, arrondie au demi-kilo, ignorée hors exercices à l\'haltère', async () => {
+  const { parseWeight } = await import('../js/program.js');
+  assert.equal(parseWeight('7,5'), 7.5);
+  assert.equal(parseWeight('12.3'), 12.5);
+  assert.equal(parseWeight(''), 0);
+  assert.equal(parseWeight('-3'), 0);
+  const p = normalizeProgram({ steps: [{ exercise: 'db_curl', target: 20, weight: '10' }, { exercise: 'pushup', target: 10, weight: 5 }] }, CATALOG);
+  assert.deepEqual(p.steps, [{ exercise: 'db_curl', target: 20, weight: 10 }, { exercise: 'pushup', target: 10 }]);
+  const run = new ProgramRun(p);
+  assert.equal(run.complete({ done: 20 }).weight, 10);
+});

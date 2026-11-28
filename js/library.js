@@ -79,6 +79,28 @@ export const LIBRARY = [
     steps: [{ exercise: 'burpee', target: 10 }, { exercise: 'squat', target: 10 }, { exercise: 'pushup', target: 10 }, { exercise: 'situp', target: 10 }],
   },
   {
+    key: 'db_full',
+    name: 'Haltère : corps complet',
+    level: 'Intermédiaire',
+    note: '3 tours, 1 min de repos. Une seule haltère : 10 par bras = 20 répétitions. Règle le poids de chaque exercice avant de lancer.',
+    mode: 'sets', rounds: 3, rest: 60,
+    steps: [
+      { exercise: 'db_goblet', target: 12 },
+      { exercise: 'db_row', target: 20 },
+      { exercise: 'db_press', target: 16 },
+      { exercise: 'db_rdl', target: 12 },
+      { exercise: 'db_curl', target: 20 },
+    ],
+  },
+  {
+    key: 'db_amrap',
+    name: 'Haltère : AMRAP 12 min',
+    level: 'Intermédiaire',
+    note: 'Le plus de tours possible en 12 minutes avec une haltère moyenne.',
+    mode: 'amrap', duration: 720, rest: 0,
+    steps: [{ exercise: 'db_swing', target: 15 }, { exercise: 'db_goblet', target: 10 }, { exercise: 'pushup', target: 10 }, { exercise: 'db_lunge', target: 12 }],
+  },
+  {
     key: 'tabata',
     name: 'Tabata squats & pompes',
     level: 'Intermédiaire',

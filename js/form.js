@@ -75,6 +75,20 @@ const DEPTH = {
   high_knees: 'Monte les genoux jusqu\'à hauteur de hanche.',
   burpee: 'Descends jusqu\'au sol, poitrine posée, à chaque burpee.',
 };
+Object.assign(DEPTH, {
+  db_curl: 'Monte l\'haltère jusqu\'à l\'épaule, coude collé au corps : le biceps travaille jusqu\'au bout.',
+  db_press: 'Pousse jusqu\'à tendre complètement le bras au-dessus de la tête.',
+  db_lateral: 'Monte le bras jusqu\'à l\'horizontale (hauteur d\'épaule) pour bien solliciter l\'épaule.',
+  db_row: 'Tire le coude jusqu\'au-dessus du dos, haltère au niveau de la hanche : le dos travaille sur toute l\'amplitude.',
+  db_triceps: 'Descends l\'haltère plus bas derrière la tête, coudes pointés vers le haut : le triceps s\'étire mieux.',
+  db_floor_press: 'Pousse jusqu\'à tendre complètement le bras.',
+  db_rdl: 'Descends l\'haltère jusqu\'à mi-tibia en poussant les fesses en arrière, dos plat : tu dois sentir l\'arrière des cuisses s\'étirer.',
+  db_swing: 'Plie davantage les hanches (pas les genoux), haltère qui passe entre les cuisses.',
+});
+DEPTH.db_hammer = DEPTH.db_curl;
+DEPTH.db_goblet = DEPTH.squat;
+DEPTH.db_lunge = DEPTH.lunge;
+DEPTH.db_bridge = DEPTH.glute_bridge;
 DEPTH.pushup_wide = DEPTH.pushup_diamond = DEPTH.pushup;
 DEPTH.chinup = DEPTH.pullup;
 DEPTH.jump_squat = DEPTH.squat;
@@ -91,11 +105,92 @@ const LOCKOUT = {
   burpee: 'Redresse-toi complètement (ou saute) en haut de chaque burpee.',
 };
 for (const id of [...PUSH, 'pike_pushup']) LOCKOUT[id] = LOCKOUT.pushup;
+Object.assign(LOCKOUT, {
+  db_curl: 'Redescends bras tendu en bas de chaque curl : la moitié basse du mouvement travaille aussi le biceps.',
+  db_press: 'Redescends l\'haltère jusqu\'à l\'épaule entre chaque répétition.',
+  db_lateral: 'Redescends le bras le long du corps entre chaque répétition.',
+  db_row: 'Tends complètement le bras en bas pour étirer le dos entre chaque tirage.',
+  db_triceps: 'Tends complètement les bras au-dessus de la tête.',
+  db_floor_press: 'Redescends jusqu\'à poser le coude au sol.',
+  db_rdl: 'Redresse-toi complètement en haut en serrant les fessiers.',
+  db_swing: 'Redresse-toi complètement en haut en serrant les fessiers, sans te pencher en arrière.',
+});
+LOCKOUT.db_hammer = LOCKOUT.db_curl;
+LOCKOUT.db_goblet = LOCKOUT.squat;
+LOCKOUT.db_lunge = LOCKOUT.lunge;
+LOCKOUT.db_bridge = LOCKOUT.glute_bridge;
 LOCKOUT.chinup = LOCKOUT.pullup;
 LOCKOUT.jump_squat = LOCKOUT.squat;
 
+// Pas de charge proposé par exercice (kg) : petits muscles, mouvements composés du haut, bas du corps.
+const LOAD_STEP = { db_curl: 1, db_hammer: 1, db_lateral: 1, db_triceps: 1, db_press: 2, db_row: 2, db_floor_press: 2 };
+const loadStep = (id) => LOAD_STEP[id] ?? 2.5;
+const kg = (n) => `${String(Math.round(n * 2) / 2).replace('.', ',')} kg`;
+const pct = (x) => `${Math.round(x * 100)} %`;
+
+/**
+ * Conseil de charge pour un exercice à l'haltère, à partir de la dernière série :
+ *   - technique qui casse (incomplètes, élan, amplitude qui chute) → baisser ;
+ *   - ralentissement des répétitions (durée des 2 dernières / 2 premières, bras par bras) :
+ *     c'est le signe classique qu'on approche de l'échec. Presque aucun ralentissement sur une
+ *     longue série = on était loin de l'échec → augmenter ; un ralentissement net mais sans casse
+ *     = bon poids ; très fort et tôt = trop lourd.
+ * `issues` : clés des défauts relevés ; `ctx` : { weight, target } de la série.
+ * Renvoie { dir: 'up' | 'keep' | 'down', text } ou null.
+ */
+export function loadAdvice(ex, reps, issues, ctx = {}) {
+  const full = reps.filter((r) => !r.partial);
+  const partialRate = reps.length ? (reps.length - full.length) / reps.length : 0;
+  const step = loadStep(ex.id);
+  const w = ctx.weight || 0;
+  const to = (dir, big = false) => {
+    const d = (big ? 2 : 1) * step;
+    if (!w) return dir === 'up' ? `+${kg(d)}` : `−${kg(d)}`;
+    return `passe à ~${kg(Math.max(0.5, dir === 'up' ? w + d : w - d))} (au lieu de ${kg(w)})`;
+  };
+
+  // Technique qui casse : la charge est trop lourde, quel que soit le reste.
+  if (issues.has('sway')) return { dir: 'down', text: `Baisse la charge : ${to('down')}. Tu compenses avec l'élan du buste, c'est le signe que le poids est trop lourd pour le muscle visé.` };
+  if (partialRate >= 0.25) return { dir: 'down', text: `Baisse la charge : ${to('down')}. ${pct(partialRate)} de tes répétitions sont incomplètes : avec ce poids, tu ne tiens plus l'amplitude.` };
+  if (issues.has('fade')) return { dir: 'down', text: `Baisse un peu la charge (${to('down')}) ou fais moins de répétitions : ton amplitude chute en fin de série.` };
+
+  // Ralentissement, bras par bras (une haltère : chaque bras a sa série).
+  const bySide = new Map();
+  for (const r of full) if (r.ms > 0) bySide.set(r.side ?? 'main', [...(bySide.get(r.side ?? 'main') ?? []), r.ms]);
+  const sides = [...bySide.values()].filter((ms) => ms.length >= 4);
+  if (!sides.length) return null;
+  const perSide = Math.max(...sides.map((ms) => ms.length));
+  const slow = Math.max(...sides.map((ms) => (ms.at(-1) + ms.at(-2)) / (ms[0] + ms[1])));
+  const slowTxt = slow >= 1.15 ? `tes dernières répétitions sont ${pct(slow - 1)} plus lentes que les premières` : 'tes dernières répétitions vont aussi vite que les premières';
+  const unit = sides.length > 1 || ex.detector.sides === 'each' ? ' par bras' : '';
+  const target = ctx.target ? ctx.target / (ex.detector.sides === 'each' && sides.length > 1 ? 2 : 1) : 0;
+
+  if (target && perSide < 0.75 * target && slow >= 1.4) {
+    return { dir: 'down', text: `Baisse la charge : ${to('down')}. Tu as calé à ${perSide} répétitions${unit} sur ${Math.round(target)} visées, et ${slowTxt}.` };
+  }
+  if (slow >= 1.8 && perSide < 6) {
+    return { dir: 'down', text: `Baisse la charge : ${to('down')}. Dès la ${perSide}e répétition${unit}, ${slowTxt} : c'est trop lourd pour faire assez de répétitions (vise 8 à 15).` };
+  }
+  if (slow < 1.15) {
+    if (perSide >= 10 && (!target || perSide >= target)) {
+      const big = perSide >= 20;
+      const fast = issues.has('fast') ? ' Garde un rythme de 2 à 3 s par répétition avec la nouvelle charge.' : '';
+      return { dir: 'up', text: `Augmente la charge : ${to('up', big)}. ${perSide} répétitions${unit} et ${slowTxt} : tu étais encore loin de l'échec.${fast}` };
+    }
+    return { dir: 'keep', text: `Garde ce poids et ajoute 2 ou 3 répétitions : ${slowTxt}, tu en avais encore sous le pied.` };
+  }
+  if (slow < 1.8) {
+    const next = perSide >= 15 ? ` À ${perSide} répétitions propres${unit}, tu peux passer à ${to('up')} la prochaine fois.` : ' Quand tu arriveras à 12-15 répétitions propres, augmente.';
+    return { dir: 'keep', text: `Bon poids : ${slowTxt}. Tu approches de l'échec sans casser la technique, c'est ce qui fait progresser.${next}` };
+  }
+  return { dir: 'keep', text: `Garde ce poids : ${slowTxt}, c'est ta limite actuelle sur ${perSide} répétitions${unit}. Augmente quand la fin de série deviendra plus facile.` };
+}
+
 // Exercices où « descendre » est la phase excentrique (celle qu'on contrôle en ralentissant).
-const ECCENTRIC_DOWN = new Set([...PUSH, 'pike_pushup', 'dips', 'squat', 'lunge']);
+const ECCENTRIC_DOWN = new Set([...PUSH, 'pike_pushup', 'dips', 'squat', 'lunge', 'db_goblet', 'db_lunge', 'db_rdl']);
+// Mouvements de bras debout : le buste doit rester immobile (sinon on triche avec l'élan).
+const STRICT_ARMS = new Set(['db_curl', 'db_hammer', 'db_press', 'db_lateral']);
+const SQUATS = new Set(['squat', 'jump_squat', 'db_goblet']);
 
 /** Accumule les répétitions d'un exercice (sur une ou plusieurs séries) et rédige le bilan. */
 export class FormCoach {
@@ -103,11 +198,20 @@ export class FormCoach {
     this.ex = ex;
     this.det = ex.detector;
     this.hold = ex.kind === 'hold';
-    this.reps = [];    // { low, high, ms, downMs, partial, line, lean, knees }
+    this.reps = [];    // { low, high, ms, downMs, partial, side, set, line, lean, knees, sway }
+    this.set = 0;      // numéro de la série (un programme peut refaire l'exercice plusieurs fois)
+    this.ctx = [];     // contexte de chaque série : { weight, target }
     this.buffer = [];  // images de la répétition en cours
     this.holdFrames = []; // { line, knee }
     this.pauses = 0;
     this.wasHolding = false;
+  }
+
+  /** Nouvelle série (après un repos) : poids et objectif servent au conseil de charge. */
+  startSet(ctx = {}) {
+    if (this.reps.some((r) => r.set === this.set)) this.set += 1;
+    this.ctx[this.set] = ctx;
+    this.buffer = [];
   }
 
   /** Une image analysée : `r` = sortie de RepCounter.update. */
@@ -117,7 +221,8 @@ export class FormCoach {
     if (r.valid && r.angle !== null) {
       const f = { v: r.angle };
       if (PUSH.includes(this.ex.id) || this.ex.id === 'dips') f.line = PUSH.includes(this.ex.id) ? bodyLine(lm, aspect) : null;
-      if (this.ex.id === 'squat' || this.ex.id === 'jump_squat') { f.lean = torsoLean(lm, aspect); f.knees = kneeRatio(lm, aspect); }
+      if (SQUATS.has(this.ex.id)) { f.lean = torsoLean(lm, aspect); f.knees = kneeRatio(lm, aspect); }
+      if (STRICT_ARMS.has(this.ex.id)) f.sway = torsoLean(lm, aspect);
       this.buffer.push(f);
     }
     if (r.rep) {
@@ -126,7 +231,9 @@ export class FormCoach {
       const bottom = frames.reduce((a, b) => (b.v < (a?.v ?? Infinity) ? b : a), null);
       const lines = frames.map((f) => f.line).filter(Boolean);
       const worst = lines.reduce((a, b) => (b.angle < (a?.angle ?? Infinity) ? b : a), null);
-      this.reps.push({ ...r.rep, line: worst, lean: bottom?.lean ?? null, knees: bottom?.knees ?? null });
+      const sways = frames.map((f) => f.sway).filter((x) => x != null);
+      const sway = sways.length >= 4 ? Math.max(...sways) - Math.min(...sways) : null;
+      this.reps.push({ line: worst, lean: bottom?.lean ?? null, knees: bottom?.knees ?? null, sway, set: this.set, ...r.rep });
     }
   }
 
@@ -160,9 +267,9 @@ export class FormCoach {
     const avgLow = avg(lows);
     const depthText = DEPTH[id] ?? `${this.ex.partialHint ?? 'Fais le mouvement en entier'} : sur toute l'amplitude, le muscle travaille davantage.`;
     if (partialRate >= 0.2) {
-      tips.push({ w: 3, text: `${all.length - full.length} répétition${all.length - full.length > 1 ? 's' : ''} sur ${all.length} incomplète${all.length - full.length > 1 ? 's' : ''}. ${depthText}` });
+      tips.push({ w: 3, key: 'partial', text: `${all.length - full.length} répétition${all.length - full.length > 1 ? 's' : ''} sur ${all.length} incomplète${all.length - full.length > 1 ? 's' : ''}. ${depthText}` });
     } else if (avgLow !== null && avgLow > flexed - 0.1 * range) {
-      tips.push({ w: 2, text: `Tes répétitions passent de justesse. ${depthText}` });
+      tips.push({ w: 2, key: 'shallow', text: `Tes répétitions passent de justesse. ${depthText}` });
     } else if (avgLow !== null) {
       goods.push('Amplitude complète sur tes répétitions.');
     }
@@ -178,17 +285,17 @@ export class FormCoach {
     if (lows.length >= 8) {
       const third = Math.floor(lows.length / 3);
       const first = avg(lows.slice(0, third)), last = avg(lows.slice(-third));
-      if (last - first > 0.15 * range) tips.push({ w: 2, text: 'Ton amplitude baisse en fin de série (fatigue) : mieux vaut quelques répétitions de moins, mais complètes.' });
+      if (last - first > 0.15 * range) tips.push({ w: 2, key: 'fade', text: 'Ton amplitude baisse en fin de série (fatigue) : mieux vaut quelques répétitions de moins, mais complètes.' });
     }
 
     // Rythme : pas pour le cardio ni les mouvements explosifs ou alternés.
-    const tempoMatters = this.ex.category !== 'cardio' && !this.det.minRepMs && this.det.sides !== 'each' && id !== 'mountain_climber';
+    const tempoMatters = this.ex.category !== 'cardio' && !this.det.minRepMs && id !== 'mountain_climber';
     const durations = full.map((r) => r.ms).filter((x) => x > 0);
     const avgMs = avg(durations);
     if (tempoMatters && avgMs !== null && durations.length >= 3) {
       const downs = full.filter((r) => r.ms > 0 && r.downMs !== null).map((r) => r.downMs / r.ms);
       if (avgMs < 1300) {
-        tips.push({ w: 1, text: `Rythme rapide (${(avgMs / 1000).toFixed(1).replace('.', ',')} s par répétition). Ralentis : ~2 s pour descendre, 1 s pour remonter. Plus de temps sous tension, plus de travail musculaire.` });
+        tips.push({ w: 1, key: 'fast', text: `Rythme rapide (${(avgMs / 1000).toFixed(1).replace('.', ',')} s par répétition). Ralentis : ~2 s pour descendre, 1 s pour remonter. Plus de temps sous tension, plus de travail musculaire.` });
       } else if (ECCENTRIC_DOWN.has(id) && downs.length >= 3 && avg(downs) < 0.3) {
         tips.push({ w: 1, text: 'Tu te laisses tomber : contrôle la descente, elle construit autant le muscle que la montée.' });
       } else {
@@ -212,8 +319,16 @@ export class FormCoach {
       }
     }
 
+    // Haltère, bras : élan du buste (balancier).
+    if (STRICT_ARMS.has(id)) {
+      const sways = full.map((r) => r.sway).filter((x) => x !== null);
+      if (sways.length >= 3 && sways.filter((x) => x > 12).length >= sways.length / 2) {
+        tips.push({ w: 3, key: 'sway', text: 'Tu prends de l\'élan avec le buste : garde le dos immobile, quitte à prendre une haltère plus légère. Le muscle doit faire tout le travail.' });
+      }
+    }
+
     // Squats : buste et genoux, mesurés en bas du mouvement.
-    if (id === 'squat' || id === 'jump_squat') {
+    if (SQUATS.has(id)) {
       const leans = full.map((r) => r.lean).filter((x) => x !== null);
       if (leans.length >= 3 && avg(leans) > 50) tips.push({ w: 2, text: 'Ton buste penche beaucoup vers l\'avant : garde la poitrine haute et pousse les fesses en arrière, le poids sur les talons.' });
       const knees = full.map((r) => r.knees).filter((x) => x !== null);
@@ -223,7 +338,24 @@ export class FormCoach {
       }
     }
 
-    return this.compose(tips, goods, infos, `${full.length} bonne${full.length > 1 ? 's' : ''} répétition${full.length > 1 ? 's' : ''} sur ${all.length}`);
+    const out = this.compose(tips, goods, infos, `${full.length} bonne${full.length > 1 ? 's' : ''} répétition${full.length > 1 ? 's' : ''} sur ${all.length}`);
+
+    // Charge : jugée sur la dernière série (l'effort repart de zéro après un repos).
+    if (this.ex.weighted) {
+      const last = all.filter((r) => r.set === this.set);
+      const setReps = last.length >= 4 ? last : all;
+      const setIssues = new Set(tips.map((t) => t.key).filter(Boolean));
+      if (last.length >= 4 && last.length !== all.length) {
+        // Défauts propres à la dernière série.
+        const lf = last.filter((r) => !r.partial);
+        const sw = lf.map((r) => r.sway).filter((x) => x !== null && x !== undefined);
+        setIssues.delete('sway');
+        if (sw.length >= 3 && sw.filter((x) => x > 12).length >= sw.length / 2) setIssues.add('sway');
+      }
+      const advice = loadAdvice(this.ex, setReps, setIssues, this.ctx[this.set] ?? {});
+      if (advice) out.items.unshift({ kind: 'load', dir: advice.dir, text: advice.text });
+    }
+    return out;
   }
 
   holdReport() {

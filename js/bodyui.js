@@ -51,6 +51,8 @@ export function renderBodyTab(store) {
   $('#body-empty').hidden = ms.length > 0;
   for (const b of document.querySelectorAll('#compare-filter button')) b.classList.toggle('on', b.dataset.cmp === compare);
   $('#legend-ghost').hidden = !base;
+  $('#face-remove').hidden = !profile.face;
+  $('#face-pick-label').textContent = profile.face ? 'Changer de photo' : 'Mettre mon visage';
   $('#cmp-label').textContent = base ? base.label : '';
 
   renderKpis(profile, current, base?.values ?? null);
@@ -254,6 +256,27 @@ export function bindBody(store, helpers) {
   $('#measure-form').addEventListener('submit', saveMeasure);
   $('#profile-form').addEventListener('submit', saveProfile);
   $('#fill-profile').addEventListener('click', () => openProfile(store));
+  // Visage du mannequin : photo de face, recadrée sur le visage dans le téléphone.
+  $('#face-photo').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const label = $('#face-pick-label');
+    label.textContent = 'Recherche du visage…';
+    try {
+      const { faceFromPhoto } = await import('./face.js');
+      const { face, detected } = await faceFromPhoto(file);
+      store.setProfile({ face });
+      ctx.showError(detected ? 'Visage ajouté au mannequin ✔︎' : 'Visage non repéré : photo recadrée au centre. Essaie une photo de face, bien éclairée, épaules visibles.');
+    } catch (err) {
+      ctx.showError(`Photo inutilisable : ${err.message ?? err}`);
+    }
+    renderBodyTab(store);
+  });
+  $('#face-remove').addEventListener('click', () => {
+    store.setProfile({ face: null });
+    renderBodyTab(store);
+  });
   $('#compare-filter').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-cmp]');
     if (!b) return;

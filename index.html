@@ -33,6 +33,13 @@
     <symbol id="i-jack" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="7" r="4"/><path d="M24 12v16M24 15 12 4M24 15 36 4M24 28 14 44M24 28l10 16"/></g></symbol>
     <symbol id="i-knees" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="6" r="4"/><path d="M24 11v16M24 27v17M24 27h10v11M24 15l-8 8M24 15l8 6"/></g></symbol>
     <symbol id="i-burpee" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="6" r="4"/><path d="M24 11v15M24 14 15 5M24 14l9-9M24 26l-6 10M24 26l6 10M6 44h36M38 30v8l-3-3M38 38l3-3"/></g></symbol>
+    <symbol id="i-curl" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="7" r="4"/><path d="M22 12v16M22 28l-5 14M22 28l5 14M22 15l1 10 8-6"/><path d="M28 16l6 6M27 18l2-2M33 24l2-2" stroke-width="4"/></g></symbol>
+    <symbol id="i-press" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="10" r="4"/><path d="M24 15v15M24 30l-5 13M24 30l5 13M24 18l-8-2-1-10M24 18l8 1"/><path d="M11 5h8" stroke-width="4"/></g></symbol>
+    <symbol id="i-lateral" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="8" r="4"/><path d="M24 13v16M24 29l-5 14M24 29l5 14M24 16H9M24 16h15"/><path d="M8 12v8M40 12v8" stroke-width="4"/></g></symbol>
+    <symbol id="i-row" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="15" r="3.5"/><path d="M15 17l17 4M32 21l-1 21M32 21l7 8v13M17 18l-5 12M5 30h12M24 20l3 9"/><path d="M23 30h8" stroke-width="4"/></g></symbol>
+    <symbol id="i-overhead" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="12" r="4"/><path d="M24 17v14M24 31l-5 12M24 31l5 12M24 19l5-12-6-3"/><path d="M15 4h10" stroke-width="4"/></g></symbol>
+    <symbol id="i-hinge" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="3.5"/><path d="M15 15l16 8M31 23l-2 19M31 23l4 19M18 17v13"/><path d="M14 31h8" stroke-width="4"/></g></symbol>
+    <symbol id="i-floorpress" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="34" r="3.5"/><path d="M12 37h20l5-9 5 13M17 37V22M4 42h40"/><path d="M13 21h8" stroke-width="4"/></g></symbol>
     <symbol id="i-custom" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="16"/><path d="M24 16v16M16 24h16"/></g></symbol>
     <symbol id="i-body" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M8 8.5h8l-1 6h-6zM9.5 14.5 9 21M14.5 14.5 15 21M8 8.5 5.5 13M16 8.5l2.5 4.5"/></g></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
@@ -81,6 +88,7 @@
       <h2 class="section">Exercice seul</h2>
       <div id="exercise-groups"></div>
       <p class="tip" id="exercise-tip"></p>
+      <label class="target-input weight-input" id="weight-row" hidden><input id="weight" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Charge de l'haltère en kg"><small>kg : poids de l'haltère</small></label>
       <button id="open-manual" class="ghost"><svg><use href="#i-plus"/></svg>Saisir une série à la main</button>
 
       <h2 class="section">Mode</h2>
@@ -222,6 +230,10 @@
         </div>
         <p class="legend3d"><span id="legend-ghost"><i class="was"></i><span id="cmp-label"></span></span><span><i class="solid"></i>Maintenant</span></p>
         <p class="hint3d">Fais glisser pour tourner · double-tape pour figer</p>
+        <div class="face-row">
+          <label class="secondary file-btn" id="face-pick"><span id="face-pick-label">Mettre mon visage</span><input type="file" id="face-photo" accept="image/*" hidden></label>
+          <button type="button" class="link" id="face-remove" hidden>Retirer</button>
+        </div>
         <div class="notice" id="body-empty" hidden>
           <p>Le mannequin utilise des mesures moyennes tant que tu n'as rien saisi.</p>
           <button id="body-empty-add" class="primary">Ajouter mes premières mesures</button>
@@ -319,6 +331,7 @@
         <div><strong id="manual-value">10</strong><small id="manual-unit">répétitions</small></div>
         <button type="button" data-manual-step="1" aria-label="Plus">+</button>
       </div>
+      <label class="target-input weight-input" id="manual-weight-row" hidden><input id="manual-weight" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Charge en kg"><small>kg : poids de l'haltère</small></label>
       <label class="field">Date<input type="date" id="manual-date"></label>
       <button class="primary" type="submit">Enregistrer</button>
     </form>

@@ -7,7 +7,15 @@
 // Pur (sans DOM), testé sous Node.
 
 export const REST_DEFAULT = 30;
-export const LIMITS = { reps: [1, 500], hold: [5, 3600], rest: [0, 600], steps: 30, rounds: [1, 20], duration: [60, 7200] };
+export const LIMITS = { reps: [1, 500], hold: [5, 3600], rest: [0, 600], steps: 30, rounds: [1, 20], duration: [60, 7200], weight: [0, 300] };
+
+/** Charge en kg (au demi-kilo près), « 7,5 » accepté ; 0 / vide = sans charge. */
+export function parseWeight(v) {
+  const n = Number(String(v ?? '').replace(',', '.').trim());
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(LIMITS.weight[1], Math.round(n * 2) / 2);
+}
+export const fmtKg = (kg) => `${String(kg).replace('.', ',')} kg`;
 
 const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
 
@@ -22,7 +30,8 @@ export function normalizeProgram(p, exercises) {
     .map((s) => {
       const hold = exercises[s.exercise].kind === 'hold';
       const timed = !hold && !!s.timed;
-      return { exercise: s.exercise, target: clamp(s.target, hold || timed ? LIMITS.hold : LIMITS.reps), ...(timed ? { timed: true } : {}) };
+      const weight = exercises[s.exercise].weighted ? parseWeight(s.weight) : 0;
+      return { exercise: s.exercise, target: clamp(s.target, hold || timed ? LIMITS.hold : LIMITS.reps), ...(timed ? { timed: true } : {}), ...(weight ? { weight } : {}) };
     });
   const amrap = p?.mode === 'amrap';
   return {
@@ -80,7 +89,7 @@ export class ProgramRun {
     if (!step) return null;
     // Étape chronométrée d'un exercice à répétitions : réussie si le temps a été tenu jusqu'au bout.
     const skipped = step.timed ? !timeUp : done < step.target;
-    const result = { exercise: step.exercise, target: step.target, done, partials, seconds: Math.round(seconds), skipped, slot: this.slot, round: this.round, ...(step.timed ? { timed: true } : {}) };
+    const result = { exercise: step.exercise, target: step.target, done, partials, seconds: Math.round(seconds), skipped, slot: this.slot, round: this.round, ...(step.timed ? { timed: true } : {}), ...(step.weight ? { weight: step.weight } : {}) };
     this.results.push(result);
     this.index += 1;
     return result;
